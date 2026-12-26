@@ -1,0 +1,10 @@
+# Papilio Retrocade constraint file
+# Board:  Papilio Retrocade (GW2A-18C)
+# Module: wb_overlay / retrocade_overlay
+#
+# The overlay has no external pins of its own: it sits on the internal
+# pixel stream in front of the HDMI PHY (pins come from papilio_wishbone_hdmi
+# or the core). Its optional led_out / led_activity output is routed by the
+# project to a board LED in the project's own constraint file, for example:
+#   IO_LOC  "led_activity" <pin>;
+#   IO_PORT "led_activity" IO_TYPE=LVCMOS33;
