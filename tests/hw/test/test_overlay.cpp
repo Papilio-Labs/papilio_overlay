@@ -5,10 +5,12 @@
 #include <PapilioOverlay.h>
 #include <WishboneSPI.h>
 
-// Pins: match the project template's SPI link (library plan decision D1/pin map)
-#ifndef OVERLAY_TEST_CS
-#define OVERLAY_TEST_CS 5
-#endif
+// ESP32-S3 to FPGA SPI link, as in papilio-project-template's main.cpp
+static constexpr int kSpiClock = 1;
+static constexpr int kSpiMiso = 4;
+static constexpr int kSpiMosi = 2;
+static constexpr int kSpiChipSelect = 3;
+static SPIClass fpgaSPI;
 
 PapilioOverlay overlay(0x0300);
 
@@ -16,7 +18,8 @@ void setUp(void) {}
 void tearDown(void) {}
 
 void test_present(void) {
-    wishboneInit(&SPI, OVERLAY_TEST_CS);
+    fpgaSPI.begin(kSpiClock, kSpiMiso, kSpiMosi, kSpiChipSelect);
+    wishboneInit(&fpgaSPI, kSpiChipSelect);
     TEST_ASSERT_TRUE_MESSAGE(wishboneIsReady(), "FPGA not responding");
     TEST_ASSERT_TRUE_MESSAGE(overlay.begin(), "ID register is not 0x4F564C01");
 }

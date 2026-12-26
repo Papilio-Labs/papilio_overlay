@@ -1,7 +1,8 @@
 // tb_retrocade_overlay.v - simulation test for the Retrocade core adapter
 //
-// Checks: TEXT_FILE copied in after reset, status mode 1 shows on SD
-// activity, debug on draws the panel, and writes frame_core.ppm.
+// Checks: TEXT_FILE copied in after reset (word by word), status mode 1
+// shows the strip under the panel on SD activity and hides it after the
+// hold, debug on draws the panel, and writes frame_core.ppm.
 `timescale 1ns/1ps
 
 module tb_retrocade_overlay;
@@ -45,11 +46,32 @@ module tb_retrocade_overlay;
         if (ode & ~ode_d) ox <= 0; else ox <= ox + 1;
         if (ovs & ~ovs_d) oy <= 0; else if (ode_d & ~ode) oy <= oy + 1;
     end
+    // On this 640-wide picture with the panel on, the strip sits under the
+    // panel: panel y 4-91, strip y 96-123 from x 228.
     integer white_dbg = 0, white_st = 0; reg counting = 0;
     always @(posedge pclk) if (counting && ode && {or_, og, ob} == 24'hFFFFFF) begin
-        if (ox < 560 && oy < 100) white_dbg = white_dbg + 1;
-        if (ox >= 200 && oy < 40) white_st = white_st + 1;
+        if (oy < 92) white_dbg = white_dbg + 1;
+        if (ox >= 228 && oy >= 96 && oy < 124) white_st = white_st + 1;
     end
+
+    // Expected text buffer contents (TEXT_FILE)
+    reg [31:0] expect_text [0:39];
+    initial $readmemh("tb_text.hex", expect_text);
+    task check_text_buffer;
+        integer i, bad; reg [31:0] got;
+        begin
+            bad = 0;
+            for (i = 0; i < 40; i = i + 1) begin
+                got = {dut.u_core.lane3[i], dut.u_core.lane2[i], dut.u_core.lane1[i], dut.u_core.lane0[i]};
+                if (got !== expect_text[i]) begin
+                    if (bad < 4) $display("     text word %0d: got %h, expected %h", i, got, expect_text[i]);
+                    bad = bad + 1;
+                end
+            end
+            if (bad != 0) begin $display("FAIL: %0d text words differ from TEXT_FILE", bad); errors = errors + 1; end
+            else $display("PASS: text buffer matches TEXT_FILE (status line, debug lines, labels)");
+        end
+    endtask
     task wait_frame; begin @(posedge ovs); @(negedge ovs); end endtask
     task count_frame; begin white_dbg = 0; white_st = 0; counting = 1; wait_frame; counting = 0; end endtask
 
@@ -60,6 +82,7 @@ module tb_retrocade_overlay;
     initial begin
         repeat (10) @(posedge clk); rst <= 0;
         repeat (100) @(posedge clk);
+        check_text_buffer;
 
         // Older Companion: nothing sent, nothing drawn
         wait_frame; count_frame;
@@ -74,13 +97,14 @@ module tb_retrocade_overlay;
         fd = $fopen("frame_core.ppm", "wb"); $fwrite(fd, "P6\n%0d %0d\n255\n", H_ACT, V_ACT);
         white_dbg = 0; white_st = 0; counting = 1; dumping = 1; wait_frame; dumping = 0; counting = 0; $fclose(fd);
         $display("     white debug %0d, white status %0d", white_dbg, white_st);
-        if (white_dbg < 1000) begin $display("FAIL: debug panel or TEXT_FILE text missing"); errors = errors + 1; end
-        else $display("PASS: debug panel with TEXT_FILE text (frame_core.ppm)");
-        if (white_st < 200) begin $display("FAIL: status strip not shown on SD activity"); errors = errors + 1; end
-        else $display("PASS: status strip on SD activity");
+        if (white_dbg < 1000) begin $display("FAIL: debug panel missing"); errors = errors + 1; end
+        else $display("PASS: debug panel drawn (frame_core.ppm)");
+        if (white_st < 200) begin $display("FAIL: status strip not shown under the panel on SD activity"); errors = errors + 1; end
+        else $display("PASS: status strip under the panel on SD activity");
 
         repeat (8) wait_frame; count_frame;
-        if (white_st > 0 && white_dbg == 0) begin $display("FAIL"); errors = errors + 1; end
+        if (white_st != 0) begin $display("FAIL: strip still shown %0d px after the hold", white_st); errors = errors + 1; end
+        else $display("PASS: strip hides after the hold, panel stays (%0d px)", white_dbg);
         smode <= 2'd0; dbg <= 1'b0; repeat (2) wait_frame; count_frame;
         if (white_dbg + white_st != 0) begin $display("FAIL: still drawn after Companion turned both off"); errors = errors + 1; end
         else $display("PASS: both off again");

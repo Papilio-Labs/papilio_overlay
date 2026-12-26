@@ -24,6 +24,7 @@ Both are off by default. The library builds with Gowin EDA and with the open-sou
 PapilioOverlay overlay(0x0300);            // slot 3
 
 void setup() {
+    // after fpgaSPI.begin(...) and wishboneInit(&fpgaSPI, cs), as in the template
     overlay.begin();                       // false if the gateware isn't there
     overlay.status(PapilioOverlay::STATUS_ACTIVITY);
     overlay.print(PapilioOverlay::LINE_STATUS, "Loading demo");
@@ -54,7 +55,7 @@ void setup() {
 
 ## Papilio OS commands
 
-Define `ENABLE_PAPILIO_OS` and create `PapilioOverlayOS overlayOS(&overlay);` (it registers itself).
+Set `-DENABLE_PAPILIO_OS` in the project's `build_flags` (papilio-project-template already does), not as a `#define` in the sketch, so the library's own files see it too. Create `PapilioOverlayOS overlayOS(&overlay);` (it registers itself), call `PapilioOS.begin()` in `setup()` and `PapilioOS.handle()` in `loop()`.
 
 ```
 overlay status off|activity|always

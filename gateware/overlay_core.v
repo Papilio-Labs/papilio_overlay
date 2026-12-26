@@ -14,8 +14,8 @@
 //   hclk - host side (Wishbone clock in libraries, core clock in cores):
 //          controls, activity inputs, text writes, LED output.
 //   pclk - pixel clock of the video stream.
-// Multi-bit controls are synchronised and then sampled once per frame;
-// counters cross the domains in Gray code.
+// Multi-bit controls cross with a request/acknowledge handshake and are
+// sampled once per frame; counters cross the domains in Gray code.
 //
 // Text buffer (256 bytes, 160 used), byte addresses:
 //   0x00-0x1F status line (24 characters shown)
@@ -158,13 +158,40 @@ module overlay_core #(
     // =====================================================================
     // Clock domain crossing into pclk
     // =====================================================================
+    // Multi-bit controls cross with a request/acknowledge handshake: the
+    // host takes a snapshot, toggles req and holds the snapshot until the
+    // pixel side has copied it and toggled ack back. So every bit of a
+    // value arrives from the same snapshot.
     localparam SYNC_W = 2 + 1 + 8 + 8 + 16 + 3;
     wire [SYNC_W-1:0] h_bus = {status_mode, debug_on, progress, error_code, debug_bits,
                                act_recent, wr_recent, sv_recent};
-    reg  [SYNC_W-1:0] s1 = 0, s2 = 0;
+    reg  [SYNC_W-1:0] h_snap = 0;
+    reg               h_req = 1'b0, h_ack1 = 1'b0, h_ack2 = 1'b0;
+    reg               p_ack = 1'b0, p_req1 = 1'b0, p_req2 = 1'b0, p_req3 = 1'b0;
+    reg  [SYNC_W-1:0] s2 = 0;
+
+    always @(posedge hclk) begin
+        h_ack1 <= p_ack;
+        h_ack2 <= h_ack1;
+        if (h_req == h_ack2) begin     // previous snapshot delivered
+            h_snap <= h_bus;
+            h_req  <= ~h_req;
+        end
+    end
+
+    always @(posedge pclk) begin
+        p_req1 <= h_req;
+        p_req2 <= p_req1;
+        p_req3 <= p_req2;
+        if (p_req2 != p_req3) begin    // new snapshot is stable: copy it
+            s2    <= h_snap;
+            p_ack <= p_req2;
+        end
+    end
+
+    // Counters are in Gray code, so plain two-flop synchronisers are safe
     reg  [15:0] rdg1 = 0, rdg2 = 0, wrg1 = 0, wrg2 = 0;
     always @(posedge pclk) begin
-        s1 <= h_bus;  s2 <= s1;
         rdg1 <= rd_g; rdg2 <= rdg1;
         wrg1 <= wr_g; wrg2 <= wrg1;
     end
@@ -285,7 +312,9 @@ module overlay_core #(
     wire       dgap = dcol[0] && (dxs[CS-1:0] >= CW - (CW / 4));   // gap after each label pair
 
     // Status strip geometry
-    wire [X_BITS:0] sx0  = {1'b0, line_w} - (SCELLS*CW + 8);
+    // Strip origin; on pictures narrower than the strip it starts at 0 and is clipped
+    wire            st_fits = ({1'b0, line_w} >= SCELLS*CW + 8);
+    wire [X_BITS:0] sx0  = st_fits ? ({1'b0, line_w} - (SCELLS*CW + 8)) : {(X_BITS+1){1'b0}};
     wire [X_BITS:0] sxs  = {1'b0, x0} - sx0;
     wire [X_BITS:0] sys_ = {1'b0, y0} - SY0;
     wire in_stext = ({1'b0, x0} >= sx0) && ({1'b0, x0} < sx0 + SCELLS*CW) &&

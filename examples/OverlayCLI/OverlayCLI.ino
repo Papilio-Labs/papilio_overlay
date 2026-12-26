@@ -6,17 +6,33 @@
  *
  * Hardware: Papilio Retrocade with a template FPGA design that has
  * papilio_wishbone_hdmi and wb_overlay in slot 3 (base 0x0300).
+ *
+ * Build: in papilio-project-template, add this library to lib_deps. The
+ * template's platformio.ini already sets -DENABLE_PAPILIO_OS in build_flags,
+ * which must be project-wide (not a #define in this sketch) so that
+ * PapilioOverlayOS.cpp is compiled with it too. Without that flag the
+ * example still runs, using the API only.
  */
 
 #include <Arduino.h>
+#include <WishboneSPI.h>
 #include <PapilioOverlay.h>
-
-#define ENABLE_PAPILIO_OS
 
 #ifdef ENABLE_PAPILIO_OS
 #include <PapilioOS.h>
 #include <PapilioOverlayOS.h>
 #endif
+
+namespace {
+// ESP32-S3 to FPGA SPI link, as in papilio-project-template's main.cpp
+// (the one Retrocade pin map is still decision D1 in the library plan)
+constexpr int kSpiClock = 1;
+constexpr int kSpiMiso = 4;
+constexpr int kSpiMosi = 2;
+constexpr int kSpiChipSelect = 3;
+
+SPIClass fpgaSPI;
+}
 
 PapilioOverlay overlay(0x0300);
 
@@ -26,7 +42,14 @@ PapilioOverlayOS overlayOS(&overlay);    // registers the "overlay" commands
 
 void setup() {
     Serial.begin(115200);
-    // ... wishboneInit(...) as in the project template ...
+    delay(1000);
+
+    fpgaSPI.begin(kSpiClock, kSpiMiso, kSpiMosi, kSpiChipSelect);
+    wishboneInit(&fpgaSPI, kSpiChipSelect);
+
+#ifdef ENABLE_PAPILIO_OS
+    PapilioOS.begin();
+#endif
 
     if (!overlay.begin()) {
         Serial.println("Overlay not found: check the slot number in the FPGA design");
@@ -36,7 +59,6 @@ void setup() {
     // Debug panel: CLI equivalent "overlay debug on" / "overlay print 0 ..."
     overlay.print(PapilioOverlay::LINE_DEBUG0, "OverlayCLI example");
     overlay.label(0, "HB");                // bit 0 = heartbeat
-    overlay.label(1, "BT");                // bit 1 = boot button
     overlay.debug(true);
 
     // Status strip only while something happens: "overlay status activity"
@@ -45,6 +67,10 @@ void setup() {
 }
 
 void loop() {
+#ifdef ENABLE_PAPILIO_OS
+    PapilioOS.handle();
+#endif
+
     static uint32_t last = 0;
     static uint8_t step = 0;
     if (millis() - last > 500) {
@@ -53,20 +79,18 @@ void loop() {
         overlay.debugBits(step & 1);       // heartbeat cell blinks
 
         // pretend to load something every 10 seconds
-        if ((step % 20) == 0) {
+        uint8_t phase = step % 20;
+        if (phase == 0) {
             overlay.print(PapilioOverlay::LINE_STATUS, "Loading demo");
             overlay.activity(true);
         }
-        if ((step % 20) < 8 && step >= 20) overlay.progress((step % 20) * 32);
-        if ((step % 20) == 8) {
+        if (phase > 0 && phase < 8) overlay.progress(phase * 32);
+        if (phase == 8) {
             overlay.progress(0);
             overlay.activity(false);
             overlay.saved();
             overlay.print(PapilioOverlay::LINE_STATUS, "Done");
         }
     }
-
-#ifdef ENABLE_PAPILIO_OS
-    PapilioOS.update();     // loop call name follows the library plan (decision on handle/process/update)
-#endif
+    delay(10);
 }
