@@ -57,6 +57,7 @@ module tb_retrocade_overlay;
     // Expected text buffer contents (TEXT_FILE)
     reg [31:0] expect_text [0:39];
     initial $readmemh("tb_text.hex", expect_text);
+    integer errors = 0;
     task check_text_buffer;
         integer i, bad; reg [31:0] got;
         begin
@@ -78,7 +79,6 @@ module tb_retrocade_overlay;
     integer fd; reg dumping = 0;
     always @(posedge pclk) if (dumping && ode) $fwrite(fd, "%c%c%c", or_, og, ob);
 
-    integer errors = 0;
     initial begin
         repeat (10) @(posedge clk); rst <= 0;
         repeat (100) @(posedge clk);
