@@ -1,0 +1,6 @@
+tests/sim/*.vvp
+tests/sim/*.vcd
+tests/sim/*.ppm
+tests/sim/*.png
+tests/hw/.pio/
+__pycache__/

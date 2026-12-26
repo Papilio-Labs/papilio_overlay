@@ -1,0 +1,76 @@
+{
+  "name": "papilio_overlay",
+  "version": "0.1.0",
+  "description": "Optional status strip and debug panel drawn over the HDMI picture, for Papilio library projects and Retrocade cores",
+  "keywords": ["papilio", "wishbone", "fpga", "hdmi", "overlay", "debug", "status"],
+  "authors": [{ "name": "Papilio Labs", "maintainer": true }],
+  "repository": { "type": "git", "url": "https://github.com/Papilio-Labs/papilio_overlay.git" },
+  "license": "MIT",
+  "frameworks": ["arduino"],
+  "platforms": ["espressif32"],
+  "dependencies": [
+    { "name": "papilio_wishbone_bus", "version": "*" },
+    { "name": "papilio_os", "version": "*", "optional": true }
+  ],
+  "export": {
+    "include": [
+      "src/*.h", "src/*.cpp",
+      "gateware/*.v", "gateware/*.hex", "gateware/constraints/*.cst", "gateware/README.md",
+      "tools/*.py", "README.md", "AI_SKILL.md", "LICENSE", "NOTICE", "examples/**"
+    ]
+  },
+  "papilio": {
+    "version": "1.0",
+    "gateware": {
+      "modules": [
+        {
+          "file": "gateware/wb_overlay.v",
+          "module": "wb_overlay",
+          "canonical": true,
+          "parameters": { "SCALE_SHIFT": 1, "HOLD_FRAMES": 120, "LED_HOLD_CLKS": 1350000, "FONT_FILE": "overlay_font.hex" },
+          "ports": ["SLOT_CONNECT Wishbone signals", "act", "act_wr", "led_out", "pclk", "in_r/g/b[7:0]", "in_de", "in_hs", "in_vs", "out_r/g/b[7:0]", "out_de", "out_hs", "out_vs"],
+          "description": "Wishbone slave (one 256-byte slot) wrapping overlay_core; sits between a video source and the HDMI PHY"
+        },
+        {
+          "file": "gateware/overlay_core.v",
+          "module": "overlay_core",
+          "description": "Bus-less renderer used by wb_overlay and retrocade_overlay"
+        },
+        {
+          "file": "gateware/retrocade_overlay.v",
+          "module": "retrocade_overlay",
+          "parameters": { "TEXT_FILE": "" },
+          "description": "Adapter for Retrocade cores: settings from FPGA Companion ids s and d, activity from sd_card.v"
+        }
+      ]
+    },
+    "wishbone": {
+      "type": "slave",
+      "address_range": "256 bytes (one slot)",
+      "data_width": 32,
+      "burst_support": false,
+      "features": ["read", "write", "byte_write"]
+    },
+    "esp32": {
+      "class": "PapilioOverlay",
+      "headers": ["PapilioOverlay.h"],
+      "init_params": { "base_address": "slot * 0x100, e.g. 0x0300" },
+      "init_code": "begin()",
+      "description": "Switch the overlays, write text, set progress, errors and debug bits"
+    },
+    "cli": {
+      "enabled": true,
+      "os_plugin_class": "PapilioOverlayOS",
+      "os_plugin_header": "PapilioOverlayOS.h",
+      "commands": [
+        "status off|activity|always - Status strip mode",
+        "debug on|off - Debug panel",
+        "print status|0|1|2 <text> - Write a text line",
+        "clear - Blank all text lines",
+        "info - ID, modes and frame count",
+        "help - Show all commands",
+        "tutorial - Interactive tutorial"
+      ]
+    }
+  }
+}
