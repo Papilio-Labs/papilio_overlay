@@ -23,7 +23,9 @@ module retrocade_overlay #(
     parameter HOLD_FRAMES   = 120,
     parameter LED_HOLD_CLKS = 1350000,   // set to 50 ms of the core clock
     parameter FONT_FILE     = "overlay_font.hex",
-    parameter TEXT_FILE     = ""
+    parameter TEXT_FILE     = "",
+    parameter FRAME_BITS    = 32,        // see overlay_core: 16 saves about 160 cells
+    parameter COUNT_BITS    = 16         // 8 saves about 100 cells
 ) (
     input  wire        clk,              // core clock (sysctrl / sd_card side)
     input  wire        rst,
@@ -103,7 +105,9 @@ module retrocade_overlay #(
         .SCALE_SHIFT  (SCALE_SHIFT),
         .HOLD_FRAMES  (HOLD_FRAMES),
         .LED_HOLD_CLKS(LED_HOLD_CLKS),
-        .FONT_FILE    (FONT_FILE)
+        .FONT_FILE    (FONT_FILE),
+        .FRAME_BITS   (FRAME_BITS),
+        .COUNT_BITS   (COUNT_BITS)
     ) u_core (
         .hclk        (clk),
         .hrst        (rst),

@@ -33,7 +33,11 @@ module overlay_core #(
     parameter HOLD_FRAMES   = 120,        // "On activity" stays visible this many frames
     parameter LED_HOLD_CLKS = 1350000,    // activity stretch, 50 ms at 27 MHz hclk
     parameter FONT_FILE     = "overlay_font.hex",
-    parameter X_BITS        = 12          // enough for 4095 pixels per line / lines
+    parameter X_BITS        = 12,         // enough for 4095 pixels per line / lines
+    // Size knobs for cores that are short of logic. The panel still shows 8 / 4 hex digits;
+    // the counters wrap at 2^FRAME_BITS / 2^COUNT_BITS and the upper digits read 0.
+    parameter FRAME_BITS    = 32,         // frame counter width, 1-32
+    parameter COUNT_BITS    = 16          // RD / WR counter width, 1-16
 ) (
     // ---------------- host side ----------------
     input  wire        hclk,
@@ -116,8 +120,8 @@ module overlay_core #(
             if (saved)                     sv_cnt  <= 5'd16;
             else if (tick && sv_cnt != 0)  sv_cnt  <= sv_cnt - 1'b1;
 
-            if (act & ~act_d & ~act_wr) rd_n <= rd_n + 1'b1;
-            if (act_wr & ~wr_d)         wr_n <= wr_n + 1'b1;
+            if (act & ~act_d & ~act_wr) rd_n[COUNT_BITS-1:0] <= rd_n[COUNT_BITS-1:0] + 1'b1;
+            if (act_wr & ~wr_d)         wr_n[COUNT_BITS-1:0] <= wr_n[COUNT_BITS-1:0] + 1'b1;
 
             rd_g <= rd_n ^ (rd_n >> 1);
             wr_g <= wr_n ^ (wr_n >> 1);
@@ -272,7 +276,7 @@ module overlay_core #(
             else if (hold != 0)  hold <= hold - 1'b1;
             if (s_sv)                        f_saved <= 1'b1;
             else if (s_act || hold <= 1)     f_saved <= 1'b0;
-            fr_n <= fr_n + 1'b1;
+            fr_n[FRAME_BITS-1:0] <= fr_n[FRAME_BITS-1:0] + 1'b1;
         end
     end
 
